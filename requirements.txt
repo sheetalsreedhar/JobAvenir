@@ -1,10 +1,24 @@
-# Python packages for the JobAvenir notebooks.
-# Install into the Python environment your notebook kernel uses:
+# JobAvenir — Python dependencies for data collection, MySQL notebooks and the
+# locally run Streamlit + Plotly dashboard (updated 2026-11-30).
+# Install in the SAME Python/Anaconda environment used to launch the app:
 #   python -m pip install -r requirements.txt
-# The MySQL driver is mysql-connector-python (not the "mysql" package,
-# which needs MySQL's C libraries and a compiler).
+#   python -m streamlit run streamlit_app.py
+#
+# Streamlit >=1.65.0 supports the dataframeHeaderTextColor theme option used
+# in .streamlit/config.toml. Without it, Streamlit shows an invalid-option warning.
+
+# Data collection, cleaning and notebooks
 pandas>=2.0
 requests>=2.31
 beautifulsoup4>=4.12
 mysql-connector-python>=8.0
 ipykernel>=6.0
+
+# Interactive frontend and its SQL connection (MySQL via PyMySQL/SQLAlchemy)
+streamlit>=1.65.0
+SQLAlchemy>=2.0
+PyMySQL>=1.1
+plotly>=5.18
+
+# Authentication is owned by a teammate; no unverified auth dependency has
+# been added. Python standard-library modules do not need requirements entries.

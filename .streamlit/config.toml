@@ -1,0 +1,11 @@
+# Public Streamlit visual theme — safe to commit (NO credentials here).
+# MySQL credentials remain in .streamlit/secrets.toml, which is gitignored.
+[theme]
+base = "light"
+primaryColor = "#8A79FC"
+backgroundColor = "#F7F7FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#2B2E47"
+dataframeHeaderBackgroundColor = "#EDE8FF"
+dataframeHeaderTextColor = "#2B2E47"
+font = "sans serif"
