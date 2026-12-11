@@ -1,0 +1,19 @@
+{
+  "apiVersion": "2.4.1",
+  "documentationUrl": "https://jobi.cy/apidocs",
+  "unifiedEndpoint": "https://jobicy.com/api/jobs",
+  "friendlyNotice": "Thanks for using Jobicy API! Please ensure Jobicy is clearly credited with a direct link to the source, and all application buttons redirect to the original job URL provided in this feed. That\u2019s all! You might be building something amazing, we wish you the best of luck!",
+  "jobCount": 0,
+  "lastUpdate": "",
+  "nextCursor": null,
+  "hasMore": false,
+  "appliedFilters": {
+    "count": 100,
+    "geo": "usa",
+    "industry": "admin-support"
+  },
+  "jobs": [],
+  "statusCode": 200,
+  "success": true,
+  "message": "No jobs found for the applied filters."
+}
