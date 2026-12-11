@@ -5,8 +5,10 @@ FILES
 -----
 1. JobAvenir_01_Create_Database_MySQL.sql
    Creates the jobavenir_db database: 7 staging tables (one per cleaned CSV)
-   and 11 core tables, with all keys and constraints. Safe to run again on
-   an existing database: it only adds tables that are missing.
+   and 12 core tables, with all keys and constraints. Safe to run again on
+   an existing database: it only adds tables that are missing, and Part C
+   adds the log-in columns (password_hash, last_login_at) to an older
+   app_users table.
 
 2. JobAvenir_02_Load_and_Analyze_MySQL.sql
    Validates the staging data, loads the 11 core tables (including 3 demo
@@ -14,7 +16,12 @@ FILES
    and occupation_skills VIEWs, and includes 10 analytical queries, a CRUD
    demo on a user profile and 5 optional invalid-data demos.
 
-The earlier files 01b, 03 and 04 were merged into these two on 5 Nov 2026.
+3. JobAvenir_03_Milestone2_CRUD_and_Queries_MySQL.sql
+   SQL-only CRUD demo; ends with ROLLBACK, so it leaves the data unchanged.
+
+The earlier files 01b, 03 and 04 were merged into Files 1 and 2 on 5 Nov 2026.
+The later Files 4, 5 and 6 (log-in columns, job roles, hidden skills) were
+merged into Files 1 and 2 on 11 Dec 2026.
 
 REQUIREMENTS
 ------------
@@ -25,13 +32,13 @@ REQUIREMENTS
 - The cleaned O*NET + Jobicy CSV files in data/cleaned/.
 - Do NOT use the old Snowflake SQL scripts in MySQL Workbench.
 
-SCHEMA (18 tables + 2 views)
+SCHEMA (19 tables + 2 views)
 ---------------------------
 Staging (7): stg_occupations, stg_software_skills, stg_job_titles,
   stg_jobicy_postings, stg_job_skills, stg_essential_skills,
   stg_transferable_skills. Each matches one CSV, column for column.
 
-Core (11):
+Core (12):
   occupations                  O*NET occupations (PK occupation_id)
   skills                       ALL skills, one row each (PK skill_id)
                                skill_category = Technology / Essential /
@@ -50,11 +57,14 @@ Core (11):
   skill_aliases                Other names for a skill: a Jobicy keyword
                                (e.g. 'SQL') -> the O*NET skill it means
                                ('Structured query language SQL')
-  app_users                    Users of the planned app: name, unique
-                               email, target occupation (FK occupations),
-                               is_demo flag for synthetic demo profiles
+  app_users                    Users of the app: name, unique email,
+                               password hash, target occupation (FK
+                               occupations), is_demo flag for synthetic
+                               demo profiles, last log-in time
   user_skills                  Skills a user has (PK user_id + skill_id),
                                self-rated proficiency 1-5
+  user_hidden_skills           Skills a user marked "Not for me" on
+                               Profile Analysis (PK user_id + skill_id)
 Views:
   market_skill_demand          Share of Jobicy postings per role that
                                mention each skill
@@ -87,7 +97,7 @@ A. If jobavenir_db was built before the single skills table (scripts 01b,
    user_skills), and File 2 moves any old Jobicy-only skills (SQL, AWS,
    Power BI, Java) onto their O*NET skills.
 B. Open File 1 in MySQL Workbench and execute it.
-C. Refresh the SCHEMAS panel. Look for jobavenir_db > Tables (18 tables).
+C. Refresh the SCHEMAS panel. Look for jobavenir_db > Tables (19 tables).
 D. Import the cleaned CSV files into the EXISTING staging tables.
 
    Recommended: run notebooks/importing_onet_data_into_MySql.ipynb. It

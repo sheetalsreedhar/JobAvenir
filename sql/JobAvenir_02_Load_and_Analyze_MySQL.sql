@@ -364,8 +364,8 @@ ON DUPLICATE KEY UPDATE
 SELECT COUNT(*) AS companies_loaded FROM companies;
 
 -- --------------------------------------------------------------------------
--- STEP 7. JOB_POSTINGS from Jobicy. The CASE is preliminary title-based
--- classification (not guaranteed; manually inspect mismatches).
+-- STEP 7. JOB_POSTINGS from Jobicy. role_category comes from keyword rules
+-- on the title and Jobicy's industry (see jobavenir_roles.py); spot-check them.
 -- publication_date is imported as text; parse common ISO timestamp formats.
 -- Dates are treated as UTC if your Python export wrote UTC timestamps.
 -- Salary text becomes a number only when it is a plain number (e.g. 145000.0).
@@ -382,27 +382,62 @@ SELECT TRIM(j.job_id),
        TRIM(j.job_title),
        c.company_id,
        NULL,
+       -- role_category: 25 roles in two groups (Tech / Non-Tech). Title rules first,
+       -- then Jobicy's industry. Generated from jobavenir_roles.py; after changing
+       -- the rules there, run  python jobavenir_roles.py  and paste the output here.
        CASE
-         WHEN LOWER(j.job_title) LIKE '%ai engineer%'
-           OR LOWER(j.job_title) LIKE '%artificial intelligence engineer%'
-           OR LOWER(j.job_title) LIKE '%machine learning engineer%'
-           THEN 'AI Engineer'
-         WHEN LOWER(j.job_title) LIKE '%data scientist%' THEN 'Data Scientist'
-         WHEN LOWER(j.job_title) LIKE '%data engineer%' THEN 'Data Engineer'
-         WHEN LOWER(j.job_title) LIKE '%data analyst%' THEN 'Data Analyst'
-         WHEN LOWER(j.job_title) LIKE '%software engineer%'
-           OR LOWER(j.job_title) LIKE '%software developer%'
-           THEN 'Software Engineer'
-         -- Titles the rules above miss: tech if the title names a technical
-         -- job or Jobicy files the posting under a tech industry, otherwise
-         -- Non-Tech (collection has no role filter, so sales, HR,
-         -- marketing... postings arrive too)
-         WHEN LOWER(j.job_title) REGEXP
-              'engineer|developer|programmer|devops|architect'
-           OR LOWER(COALESCE(j.job_industry, '')) REGEXP
-              'software engineering|data science|cybersecurity|devops|technical support'
-           THEN 'Other Tech'
-         ELSE 'Non-Tech'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP '\\bai engineer|artificial intelligence engineer|machine learning|\\bml engineer|\\bmlops\\b|\\bllm\\b|ai/ml|applied (ai|ml)|ai research' THEN 'AI Engineer'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP '\\bai trainer|ai training|data annotat|annotator|\\brater\\b|data labell?ing' THEN 'AI Training & Data Annotation'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'data scien' THEN 'Data Scientist'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'data engineer|analytics engineer|\\betl\\b' THEN 'Data Engineer'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'data analyst|business intelligence|\\bbi (analyst|developer|engineer)|analytics (analyst|manager|lead)|insights analyst|reporting analyst' THEN 'Data Analyst'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'solutions? engineer|sales engineer|solutions? architect|forward deployed|pre-?sales|technical account manager|customer engineer' THEN 'Solutions & Sales Engineering'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'product marketing' THEN 'Marketing & Growth'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'product manager|product owner|product lead|head of product|director of product|vp,? product|product management' THEN 'Product Management'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'writer|editor|copywrit|journalis|translat|transcri|subtitl|locali[sz]ation|english to |review lead' THEN 'Content & Writing'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'account executive|\\bsales\\b|business development|\\bbdr\\b|\\bsdr\\b|account manager|account director' THEN 'Sales & Business Development'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'secur|cyber|penetration|\\bappsec\\b|threat|vulnerab|\\bsoc\\b|\\bgrc\\b' THEN 'Cybersecurity'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'devops|site reliability|\\bsre\\b|cloud|platform engineer|infrastructure|kubernetes|systems engineer' THEN 'DevOps, Cloud & SRE'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'software|developer|programmer|back-?end|front-?end|full[- ]?stack|\\bios\\b|android|mobile engineer|web engineer|engineering (manager|lead|director)|head of engineering|vp,? engineering' THEN 'Software Engineer'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'marketing|campaign|\\bseo\\b|demand gen|social media|public relations' THEN 'Marketing & Growth'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'account(ant|ing)|financ|controller|\\btax\\b|payroll|bookkeep|audit|treasur|fp&a|actuar|billing' THEN 'Finance & Accounting'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'nurse|nursing|clinical|medical|physician|therap|pharma|health|dental|patient|psychiat|\\brn\\b|\\blpn\\b|doctor|care (manager|coordinator)' THEN 'Healthcare & Medical'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP '\\bqa\\b|quality assurance|quality engineer|\\btest(ing)? (engineer|analyst)|\\bsdet\\b|tester' THEN 'QA & Testing'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'network|system administrator|sysadmin|\\bit (support|specialist|manager|technician|administrator)|help ?desk|technical support|desktop support|support engineer' THEN 'IT & Network Support'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'designer|\\bux\\b|\\bui\\b|user experience|design lead|creative director' THEN 'UX/UI & Design'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'customer success|customer support|customer service|client success|customer experience|support specialist|support agent|implementation|onboarding' THEN 'Customer Success & Support'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'growth|brand|communications|\\bpr\\b|content' THEN 'Marketing & Growth'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'project manager|program manager|scrum master|delivery manager|\\bpmo\\b|project coordinator' THEN 'Project & Program Management'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'recruit|talent|human resources|\\bhr\\b|people (partner|operations|ops)|\\bbenefits\\b|compensation' THEN 'HR & Recruiting'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'counsel|attorney|legal|paralegal|complian|privacy|regulatory|lawyer|contracts' THEN 'Legal & Compliance'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'teacher|tutor|instructor|curriculum|education|professor|teaching|trainer|learning (designer|specialist)|instructional' THEN 'Education & Training'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'partnerships?|\\bgtm\\b|go-to-market|revenue|commercial' THEN 'Sales & Business Development'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'operations|strategy|chief of staff|business analyst|supply chain|logistics|procurement|program (lead|director)' THEN 'Operations & Strategy'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'assistant|administrat|receptionist|virtual assistant|office manager|coordinator|data entry' THEN 'Admin & Assistance'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Software Engineering' THEN 'Software Engineer'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Data Science & Analytics' THEN 'Data Analyst'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'DevOps & Infrastructure' THEN 'DevOps, Cloud & SRE'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Cybersecurity' THEN 'Cybersecurity'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'QA & Testing' THEN 'QA & Testing'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Technical Support' THEN 'IT & Network Support'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Web, UI & UX Design' THEN 'UX/UI & Design'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Creative & Design' THEN 'UX/UI & Design'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Sales' THEN 'Sales & Business Development'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Business Development' THEN 'Sales & Business Development'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Marketing & Sales' THEN 'Marketing & Growth'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'SEO' THEN 'Marketing & Growth'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Customer Support & Success' THEN 'Customer Success & Support'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Content & Editorial' THEN 'Content & Writing'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Project & Program Management' THEN 'Project & Program Management'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Product & Operations' THEN 'Operations & Strategy'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Finance & Accounting' THEN 'Finance & Accounting'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'HR & Recruiting' THEN 'HR & Recruiting'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Legal & Compliance' THEN 'Legal & Compliance'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Healthcare & Medical' THEN 'Healthcare & Medical'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Education & E-learning' THEN 'Education & Training'
+         WHEN TRIM(SUBSTRING_INDEX(COALESCE(j.job_industry, ''), ';', 1)) = 'Admin & Virtual Assistance' THEN 'Admin & Assistance'
+         WHEN LOWER(COALESCE(j.job_title, '')) REGEXP 'engineer|developer|programmer|architect' THEN 'Other Tech'
+         ELSE 'Other'
        END,
        NULLIF(TRIM(j.location), ''),
        NULLIF(j.description_clean, ''),
@@ -618,7 +653,7 @@ UNION ALL SELECT 'skill_aliases', COUNT(*) FROM skill_aliases
 UNION ALL SELECT 'app_users', COUNT(*) FROM app_users
 UNION ALL SELECT 'user_skills', COUNT(*) FROM user_skills;
 
--- Postings per role category (Non-Tech = outside the tech industries)
+-- Postings per role category (25 roles; groups in jobavenir_roles.py)
 SELECT role_category, COUNT(*) AS postings
 FROM job_postings
 GROUP BY role_category
@@ -682,10 +717,10 @@ FROM job_postings
 WHERE occupation_id IS NULL
 ORDER BY job_title LIMIT 30;
 
--- Roles not recognized by the starter rules.
+-- Titles no rule recognized (should be few or none).
 SELECT job_title, role_category
 FROM job_postings
-WHERE role_category = 'Other Tech'
+WHERE role_category IN ('Other Tech', 'Other')
 ORDER BY job_title LIMIT 30;
 
 -- --------------------------------------------------------------------------

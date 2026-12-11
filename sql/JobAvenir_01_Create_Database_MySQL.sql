@@ -1,16 +1,21 @@
 -- ============================================================================
 -- JobAvenir | ADT Milestone 2 | FILE 1 OF 2
 -- MySQL Community Server 8.0+ | Run in MySQL Workbench
--- PURPOSE: Create the database, 7 CSV staging tables and 11 core tables.
+-- PURPOSE: Create the database, 7 CSV staging tables and 12 core tables.
 -- ============================================================================
 -- INSTRUCTIONS
 --  1. Open MySQL Workbench and connect to your MySQL server.
 --  2. File > Open SQL Script > this file.
 --  3. Execute the entire script (lightning-bolt icon).
---  4. Refresh SCHEMAS > jobavenir_db > Tables (18 tables).
+--  4. Refresh SCHEMAS > jobavenir_db > Tables (19 tables).
 --  5. Import the seven CLEANED CSV files into the stg_* tables
 --     (see JobAvenir_MySQL_README.txt for which file goes where).
 --  6. ONLY THEN execute JobAvenir_02_Load_and_Analyze_MySQL.sql.
+--
+-- RUNNING IT AGAIN IS SAFE. This file has no DROP statements. On a database
+-- that already exists it creates only the tables that are missing, and PART C
+-- adds the two log-in columns to an app_users table built before 6 Dec 2026.
+-- (PART C and table 12 replace the former Files 4 and 6, merged 11 Dec 2026.)
 --
 -- IMPORTANT: This is MySQL syntax, NOT Snowflake SQL.
 -- CREATE TABLE IF NOT EXISTS will not alter previously created table designs.
@@ -353,13 +358,18 @@ CREATE TABLE IF NOT EXISTS skill_aliases (
 --     target occupation; if that occupation is ever removed, the target is
 --     cleared rather than deleting the user. email is the natural unique key.
 --     is_demo = 1 marks the synthetic demo profiles loaded by File 2.
+--     password_hash holds a salted PBKDF2 hash written by the Streamlit
+--     sign-up page, never the password itself. It is NULL for demo profiles,
+--     which therefore cannot log in. last_login_at is set at each log in.
 CREATE TABLE IF NOT EXISTS app_users (
   user_id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   display_name         VARCHAR(100) NOT NULL,
   email                VARCHAR(255) NOT NULL,
+  password_hash        VARCHAR(255) NULL,
   target_occupation_id VARCHAR(20) NULL,
   is_demo              TINYINT(1) NOT NULL DEFAULT 0,
   created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_login_at        TIMESTAMP NULL,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_app_users_email (email),
   KEY idx_app_users_target (target_occupation_id),
@@ -388,10 +398,77 @@ CREATE TABLE IF NOT EXISTS user_skills (
   CONSTRAINT chk_user_skills_proficiency CHECK (proficiency BETWEEN 1 AND 5)
 ) ENGINE=InnoDB;
 
+-- 12. Target skills a user marked "Not for me" on the Profile Analysis page
+--     (added 8 Dec 2026). They are left out of that user's gap lists until
+--     the user shows them again. Deleting a user or a skill deletes the row.
+CREATE TABLE IF NOT EXISTS user_hidden_skills (
+  user_id   BIGINT UNSIGNED NOT NULL,
+  skill_id  BIGINT UNSIGNED NOT NULL,
+  hidden_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, skill_id),
+  KEY idx_user_hidden_skills_skill (skill_id),
+  CONSTRAINT fk_hiddenskills_user FOREIGN KEY (user_id)
+    REFERENCES app_users (user_id)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT fk_hiddenskills_skill FOREIGN KEY (skill_id)
+    REFERENCES skills (skill_id)
+    ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================================
--- VERIFY SUCCESS: 7 staging tables + 11 core tables = 18 tables
+-- PART C. UPGRADE AN OLDER DATABASE (formerly File 4)
+-- An app_users table created before 6 Dec 2026 lacks the two columns the Log in
+-- and Sign up pages need. CREATE TABLE IF NOT EXISTS above leaves an existing
+-- table unchanged, so each column is added here only when it is missing.
+-- MySQL 8.0 has no "ADD COLUMN IF NOT EXISTS", so information_schema is checked
+-- first. On a new database both checks just report "already exists".
+-- No data is touched: demo profiles keep password_hash = NULL and cannot log in.
+-- The Streamlit app runs the same check each time it starts.
+-- ============================================================================
+
+-- C1. password_hash (after email)
+SET @column_exists = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = 'jobavenir_db'
+    AND TABLE_NAME = 'app_users'
+    AND COLUMN_NAME = 'password_hash'
+);
+SET @statement = IF(
+  @column_exists = 0,
+  'ALTER TABLE app_users ADD COLUMN password_hash VARCHAR(255) NULL AFTER email',
+  'SELECT ''password_hash already exists'' AS status'
+);
+PREPARE add_column FROM @statement;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+-- C2. last_login_at (after created_at)
+SET @column_exists = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = 'jobavenir_db'
+    AND TABLE_NAME = 'app_users'
+    AND COLUMN_NAME = 'last_login_at'
+);
+SET @statement = IF(
+  @column_exists = 0,
+  'ALTER TABLE app_users ADD COLUMN last_login_at TIMESTAMP NULL AFTER created_at',
+  'SELECT ''last_login_at already exists'' AS status'
+);
+PREPARE add_column FROM @statement;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+-- ============================================================================
+-- VERIFY SUCCESS: 7 staging tables + 12 core tables = 19 tables
 -- ============================================================================
 SHOW TABLES FROM jobavenir_db;
 SHOW CREATE TABLE skills;
 SHOW CREATE TABLE occupation_skill_ratings;
+
+-- app_users should list password_hash and last_login_at
+SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'jobavenir_db' AND TABLE_NAME = 'app_users'
+ORDER BY ORDINAL_POSITION;
+
 SELECT 'DATABASE SCHEMA CREATED: import the seven CSVs into stg_* tables next' AS status;

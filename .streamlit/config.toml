@@ -9,3 +9,7 @@ textColor = "#2B2E47"
 dataframeHeaderBackgroundColor = "#EDE8FF"
 dataframeHeaderTextColor = "#2B2E47"
 font = "sans serif"
+
+[client]
+# "viewer" hides the Deploy button and the developer-only menu items
+toolbarMode = "viewer"
